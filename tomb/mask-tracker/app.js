@@ -1,12 +1,12 @@
 "use strict";
 
 const ABILITIES = {
-  coins: "More coins",
-  magnets: "More magnets",
-  coinAddicts: "More coin addicts",
-  freezes: "More freezes",
-  bonusLevels: "More bonus levels",
-  scoreBoosters: "More score boosters",
+  coins: "Coins",
+  magnets: "Magnets",
+  coinAddicts: "Coin addicts",
+  freezes: "Freezes",
+  bonusLevels: "Bonus levels",
+  scoreBoosters: "Score boosters",
   noSnakes: "No snakes",
   noMonkeys: "No monkeys",
 };
@@ -21,12 +21,12 @@ const UNLOCKS = {
   unknown: { label: "Unknown", text: () => "Unlock method unknown" },
 };
 
-const MASKS = window.MASKS;
+const { masks: MASKS, bonusPerLevel: BONUS_PER_LEVEL } = window.MASK_DATA;
 const $ = (id) => document.getElementById(id);
 
 /* ---------- Saved progress ---------- */
 
-// Save format: { app, version, masks: { [id]: { owned, level, bonuses: { [ability]: percent } } } }
+// Save format: { app, version, masks: { [id]: { owned, level } } }
 const STORAGE_KEY = "totm-mask-tracker";
 const SAVE_VERSION = 1;
 let progress = load();
@@ -41,15 +41,9 @@ function parseSave(text) {
   const clean = Object.create(null);
   for (const [id, entry] of Object.entries(data.masks)) {
     if (!entry || typeof entry !== "object") continue;
-    const bonuses = {};
-    for (const key of Object.keys(ABILITIES)) {
-      const value = entry.bonuses?.[key];
-      if (Number.isFinite(value) && value >= 0) bonuses[key] = value;
-    }
     clean[id] = {
       owned: entry.owned === true,
       level: Number.isInteger(entry.level) && entry.level > 0 ? entry.level : 1,
-      bonuses,
     };
   }
   return clean;
@@ -85,14 +79,17 @@ function showMessage(text) {
 const isOwned = (mask) => progress[mask.id]?.owned === true;
 
 function update(mask, change) {
-  progress[mask.id] = { owned: false, level: 1, bonuses: {}, ...progress[mask.id], ...change };
+  progress[mask.id] = { owned: false, level: 1, ...progress[mask.id], ...change };
   save();
 }
 
-// The percentage you entered for an owned mask, otherwise the base one.
+// A mask's percentage at your level, or at level 1 if you don't own it.
 function currentBonus(mask, key) {
-  const own = isOwned(mask) ? progress[mask.id].bonuses[key] : undefined;
-  return own ?? mask.abilities[key] ?? 0;
+  if (!(key in mask.abilities)) return 0;
+  const base = mask.abilities[key];
+  const level = isOwned(mask) ? progress[mask.id].level : 1;
+  const bonus = base + (level - 1) * (mask.bonusPerLevel ?? BONUS_PER_LEVEL);
+  return Number(bonus.toFixed(4)); // hide floating point noise
 }
 
 /* ---------- Filters ---------- */
@@ -109,7 +106,7 @@ function visibleMasks() {
     mask.name.toLowerCase().includes(query) &&
     (owned === "all" || isOwned(mask) === (owned === "yes")) &&
     (unlock === "all" || mask.unlock.type === unlock) &&
-    [...selected].every((key) => mask.abilities[key]));
+    [...selected].every((key) => key in mask.abilities));
 
   if (sort === "name") result.sort((a, b) => a.name.localeCompare(b.name));
   else if (sort === "level") {
@@ -129,92 +126,49 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
-// Placeholder art: a symmetrical pixel mask generated from the mask's id.
-function icon(mask) {
-  let seed = 2166136261;
-  for (const ch of mask.id) seed = Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0;
-  const hue = seed % 360;
-  const canvas = el("canvas", { width: 48, height: 48, className: "icon" });
-  canvas.setAttribute("aria-hidden", "true");
-  const ctx = canvas.getContext("2d");
-  const dot = (x, y, color) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(x * 6, y * 6, 6, 6);
-    ctx.fillRect((7 - x) * 6, y * 6, 6, 6);
-  };
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 4; x++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const edge = x === 0 || y === 0 || y === 7;
-      const roll = seed >>> 29;
-      if (edge && roll < 4) continue;
-      dot(x, y, `hsl(${hue} 75% ${roll % 2 ? 62 : 48}%)`);
-    }
-  }
-  dot(2, 3, "#0d0b14");
-  return canvas;
+function bonusList(mask) {
+  const keys = Object.keys(ABILITIES).filter((key) => key in mask.abilities);
+  return el("ul", { className: "bonuses" }, ...keys.map((key) =>
+    mask.abilities[key] === true
+      ? el("li", {}, ABILITIES[key])
+      : el("li", {}, `${ABILITIES[key]} `, el("b", { textContent: `+${currentBonus(mask, key)}%` }))));
 }
 
-function abilityRow(mask, key) {
-  const base = mask.abilities[key];
-  if (base === true) return el("li", {}, ABILITIES[key]);
-  if (!isOwned(mask)) return el("li", {}, ABILITIES[key], el("b", { textContent: `+${base}%` }));
-
-  const input = el("input", { type: "number", min: 0, step: "any", value: currentBonus(mask, key) });
-  input.setAttribute("aria-label", `${mask.name}: ${ABILITIES[key]}, current percent`);
-  input.addEventListener("change", () => {
-    const bonuses = { ...progress[mask.id].bonuses };
-    const value = input.valueAsNumber;
-    if (Number.isFinite(value) && value >= 0 && value !== base) bonuses[key] = value;
-    else delete bonuses[key]; // empty or invalid goes back to the base value
-    update(mask, { bonuses });
-    input.value = currentBonus(mask, key);
+function levelInput(mask, onChange) {
+  const input = el("input", { type: "number", min: 1, step: 1, value: progress[mask.id].level });
+  input.addEventListener("input", () => {
+    const level = input.valueAsNumber;
+    if (!Number.isInteger(level) || level < 1) return;
+    update(mask, { level });
+    onChange();
   });
-  return el("li", {}, ABILITIES[key], el("span", {}, "+", input, " %"));
+  // Leaving the field empty or invalid restores the last good level.
+  input.addEventListener("change", () => { input.value = progress[mask.id].level; });
+  return el("label", { className: "level" }, "Level ", input);
 }
 
-function levelControl(mask) {
-  const text = el("span");
-  const down = el("button", { type: "button", textContent: "−" });
-  const up = el("button", { type: "button", textContent: "+" });
-  down.setAttribute("aria-label", `Lower ${mask.name} level`);
-  up.setAttribute("aria-label", `Raise ${mask.name} level`);
-  text.setAttribute("aria-live", "polite");
-  const show = () => {
-    text.textContent = `Level ${progress[mask.id].level}`;
-    down.disabled = progress[mask.id].level <= 1;
-  };
-  const step = (by) => {
-    update(mask, { level: Math.max(1, progress[mask.id].level + by) });
-    show();
-  };
-  down.addEventListener("click", () => step(-1));
-  up.addEventListener("click", () => step(1));
-  show();
-  return el("div", { className: "level" }, down, text, up);
-}
-
-function card(mask) {
+function row(mask) {
   const owned = isOwned(mask);
   const checkbox = el("input", { type: "checkbox", checked: owned });
-  checkbox.setAttribute("aria-label", `Own ${mask.name}`);
+  let bonuses = bonusList(mask);
+  const refreshBonuses = () => {
+    const fresh = bonusList(mask);
+    bonuses.replaceWith(fresh);
+    bonuses = fresh;
+  };
   const unlock = UNLOCKS[mask.unlock.type] || UNLOCKS.unknown;
-  const keys = Object.keys(ABILITIES).filter((key) => mask.abilities[key]);
 
-  const node = el("article", { className: owned ? "card is-owned" : "card" },
-    el("div", { className: "top" }, icon(mask),
-      el("div", {}, el("h2", { textContent: mask.name }),
-        el("p", { className: "unlock", textContent: unlock.text(mask.unlock) }))),
-    el("ul", { className: "stats" },
-      ...(keys.length ? keys.map((key) => abilityRow(mask, key)) : [el("li", { textContent: "No bonuses" })])));
-  if (mask.note) node.append(el("p", { className: "note", textContent: mask.note }));
-  node.append(el("div", { className: "controls" },
-    el("label", {}, checkbox, "Owned"), ...(owned ? [levelControl(mask)] : [])));
+  const node = el("li", { className: owned ? "mask is-owned" : "mask" },
+    el("label", { className: "name" }, checkbox, mask.name),
+    bonuses,
+    owned
+      ? levelInput(mask, refreshBonuses)
+      : el("span", { className: "unlock", textContent: unlock.text(mask.unlock), title: mask.note || "" }));
 
   checkbox.addEventListener("change", () => {
     update(mask, { owned: checkbox.checked });
     if ($("owned").value === "all") {
-      const fresh = card(mask);
+      const fresh = row(mask);
       node.replaceWith(fresh);
       fresh.querySelector("input[type=checkbox]").focus();
       renderProgress();
@@ -230,8 +184,8 @@ function renderProgress() {
 function render() {
   const masks = visibleMasks();
   $("list").replaceChildren(...(masks.length
-    ? masks.map(card)
-    : [el("p", { className: "empty", textContent: "No masks match these filters." })]));
+    ? masks.map(row)
+    : [el("li", { className: "empty", textContent: "No masks match these filters." })]));
   $("count").textContent = `Showing ${masks.length} of ${MASKS.length}`;
   $("clear").hidden = !(selected.size || $("search").value || $("owned").value !== "all" || $("unlock").value !== "all");
   renderProgress();
@@ -241,7 +195,7 @@ function render() {
 
 $("unlock").append(new Option("Any unlock method", "all"),
   ...Object.entries(UNLOCKS).map(([key, u]) => new Option(u.label, key)));
-$("sort").append(new Option("Sort: wiki order", "default"), new Option("Sort: name", "name"), new Option("Sort: mask level", "level"),
+$("sort").append(new Option("Sort: in-game order", "default"), new Option("Sort: name", "name"), new Option("Sort: mask level", "level"),
   ...Object.entries(ABILITIES).filter(([key]) => !key.startsWith("no"))
     .map(([key, label]) => new Option(`Sort: ${label.toLowerCase()}`, key)));
 
