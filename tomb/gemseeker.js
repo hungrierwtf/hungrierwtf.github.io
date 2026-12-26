@@ -30,6 +30,7 @@ const canvas = $("board");
 
 let mode = "edit";
 let brush = "w";
+let linkError = ""; // why the map in the page's address couldn't be loaded
 
 // Every version of the map since the page opened, for undo in the editor.
 const edits = { maps: [loadMap()], index: 0 };
@@ -48,7 +49,15 @@ function newGame(map) {
   return { moves: [], boards: [map], statuses: ["normal"], index: 0 };
 }
 
+// The map comes from the page's address if it has one (gemseeker.html#CODE),
+// then from the last visit.
 function loadMap() {
+  const linked = location.hash.slice(1);
+  try {
+    if (linked) return GemSeeker.decode(linked);
+  } catch (err) {
+    linkError = err.message;
+  }
   try {
     const code = localStorage.getItem(STORAGE_KEY);
     if (code) return GemSeeker.decode(code);
@@ -58,11 +67,17 @@ function loadMap() {
   return GemSeeker.decode(SAMPLES[0]);
 }
 
+// Keeps the address in step with the map, without filling up the Back button.
+function updateAddress() {
+  history.replaceState(null, "", `#${GemSeeker.encode(currentMap())}`);
+}
+
 function mapChanged() {
   stopEverything();
   game = newGame(currentMap());
   $("solveMessage").textContent = "";
   $("codeMessage").textContent = "";
+  updateAddress();
   try {
     localStorage.setItem(STORAGE_KEY, GemSeeker.encode(currentMap()));
   } catch (err) {
@@ -508,4 +523,14 @@ $("solve").addEventListener("click", solve);
 $("autoplay").addEventListener("click", toggleAutoplay);
 window.addEventListener("resize", drawBoard);
 
+// Someone pasted another map's link into this tab, or edited the address.
+window.addEventListener("hashchange", () => {
+  setMode("edit");
+  $("code").value = location.hash.slice(1);
+  if ($("code").value) loadCode();
+  updateAddress();
+});
+
 render();
+updateAddress();
+if (linkError) $("codeMessage").textContent = `Couldn't load the map in the link. ${linkError}`;
