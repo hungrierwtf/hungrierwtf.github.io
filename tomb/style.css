@@ -48,3 +48,41 @@ button:hover, select:hover { border-color: var(--accent); }
 }
 footer { margin-top: 32px; }
 a { color: var(--accent); }
+
+/* Gem Seeker */
+h2 { margin: 0; font-size: 1rem; }
+button:disabled { opacity: .4; cursor: default; border-color: var(--line); }
+.primary { background: var(--accent); border-color: var(--accent); color: #17130a; }
+[data-mode=edit] .play-only, [data-mode=play] .edit-only { display: none; }
+.seeker { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 24px; margin-top: 20px; align-items: start; }
+#board {
+  /* As wide as fits, without getting taller than the window. */
+  width: min(100%, 78vh * var(--ratio, 1)); justify-self: center;
+  border: 3px solid #8679b3; touch-action: none;
+}
+[data-mode=edit] #board { cursor: crosshair; }
+.panel, .panel section { display: grid; gap: 16px; }
+[data-mode=edit] .panel section.play-only, [data-mode=play] .panel section.edit-only { display: none; }
+.slider, .field { display: grid; gap: 4px; }
+.slider { grid-template-columns: auto 1fr; }
+.slider input { grid-column: 1 / -1; padding: 0; min-height: 28px; accent-color: var(--accent); }
+.slider output { font-weight: 600; }
+#code { flex: 1 1 140px; min-width: 0; }
+#codeMessage { min-height: 1.45em; font-size: .9rem; }
+.pad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; }
+.pad button { height: 48px; font-size: 1.2rem; padding: 0; }
+.pad [data-move=u] { grid-column: 2; }
+.pad [data-move=l] { grid-column: 1; }
+/* Eight moves per line, with a narrow empty column splitting them into fours. */
+.moves {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 36px)) 0px repeat(4, minmax(0, 36px)); gap: 4px; row-gap: 8px;
+  margin: 0; padding: 0; list-style: none;
+}
+.moves li:nth-child(8n+5) { grid-column: 6; }
+.moves button { width: 100%; min-height: 36px; padding: 0; color: var(--dim); }
+.moves .done { background: var(--owned); color: var(--text); }
+.moves [aria-current] { border-color: var(--accent); }
+@media (max-width: 760px) {
+  .seeker { grid-template-columns: minmax(0, 1fr); }
+  #board { width: min(100%, 60vh * var(--ratio, 1)); }
+}

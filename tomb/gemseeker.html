@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Gem Seeker Solver for Tomb of the Mask</title>
+	<link rel="stylesheet" href="style.css">
+</head>
+<body>
+	<header>
+		<div>
+			<h1>Gem Seeker Solver</h1>
+			<p id="status" class="status" role="status"></p>
+		</div>
+		<div class="chips" role="group" aria-label="Mode">
+			<button id="editMode" type="button">Edit</button>
+			<button id="playMode" type="button">Play</button>
+		</div>
+	</header>
+
+	<main class="seeker">
+		<canvas id="board" role="img" aria-label="Gem Seeker map"></canvas>
+
+		<div class="panel">
+			<div class="row">
+				<button id="undo" type="button">Undo</button>
+				<button id="redo" type="button">Redo</button>
+				<button id="reset" type="button" class="play-only">Reset</button>
+				<button id="clear" type="button" class="edit-only">Clear map</button>
+			</div>
+
+			<section class="edit-only" aria-label="Map editor">
+				<div id="pieces" class="chips" role="group" aria-label="Piece to place"></div>
+				<label class="slider">Height <output id="heightValue"></output>
+					<input id="height" type="range" min="4" max="12"></label>
+				<label class="slider">Width <output id="widthValue"></output>
+					<input id="width" type="range" min="4" max="12"></label>
+				<label class="field">Sample maps
+					<select id="samples"></select></label>
+				<form id="codeForm" class="field">
+					<label for="code">Map code</label>
+					<div class="row">
+						<input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+						<button type="submit">Load</button>
+						<button id="copy" type="button">Copy</button>
+					</div>
+					<p id="codeMessage" role="alert"></p>
+				</form>
+			</section>
+
+			<section class="play-only" aria-label="Play">
+				<div class="pad" role="group" aria-label="Move">
+					<button type="button" data-move="u" aria-label="Up">↑</button>
+					<button type="button" data-move="l" aria-label="Left">←</button>
+					<button type="button" data-move="d" aria-label="Down">↓</button>
+					<button type="button" data-move="r" aria-label="Right">→</button>
+				</div>
+				<div class="row">
+					<button id="solve" type="button" class="primary">Solve from here</button>
+					<button id="autoplay" type="button">Play moves</button>
+				</div>
+				<p id="solveMessage" class="status" role="status"></p>
+				<h2>Moves</h2>
+				<ol id="moves" class="moves"></ol>
+			</section>
+		</div>
+	</main>
+
+	<footer>Unofficial fan project. <a href="index.html">Back to Tomb of the Mask tools</a></footer>
+	<script src="gemseeker-engine.js"></script>
+	<script src="gemseeker.js"></script>
+</body>
+</html>
